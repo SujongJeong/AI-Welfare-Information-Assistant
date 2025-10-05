@@ -1,0 +1,18 @@
+{
+  "models": {
+    "main": {
+      "provider": "ollama",
+      "modelId": "mistral:latest",
+      "maxTokens": 4000,
+      "temperature": 0.1
+    }
+  },
+  "global": {
+    "logLevel": "info",
+    "debug": false,
+    "projectName": "복지 LLM 에이전트",
+    "ollamaBaseURL": "http://localhost:11434/api",
+    "responseLanguage": "한국어",
+    "defaultTag": "master"
+  }
+}

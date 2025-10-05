@@ -1,0 +1,569 @@
+import OpenAI from 'openai';
+
+export class WelfareService {
+  private client: OpenAI;
+  
+  // 대폭 확장된 다국어 키워드 그룹 (6개 언어 지원)
+  private keywordGroups = {
+    '임신출산': [
+      // 한국어 - 임신/출산 관련
+      '임신', '출산', '임신부', '산모', '분만', '신생아', '탄생', '출생', '임산부', 
+      '태교', '산전', '산후', '조리원', '육아휴직', '출산휴가', '모유수유', '신생아돌봄',
+      '임신검진', '출산비용', '분만비', '산후조리', '임신축하금', '출산장려금',
+      
+      // 영어
+      'pregnant', 'pregnancy', 'birth', 'delivery', 'maternity', 'newborn', 'prenatal', 'postnatal',
+      'expectant', 'mother', 'childbirth', 'labor', 'infant', 'baby', 'maternal', 'obstetric',
+      'breastfeeding', 'childcare', 'parental leave', 'maternity leave', 'birth allowance',
+      
+      // 중국어
+      '怀孕', '分娩', '孕妇', '产妇', '新生儿', '产前', '产后', '生育', '婴儿', '母亲',
+      '分娩费', '产假', '育儿假', '母乳喂养', '新生儿护理', '生育津贴',
+      
+      // 일본어
+      '妊娠', '出産', '妊婦', '産婦', '新生児', '分娩', '産前', '産後', '赤ちゃん',
+      '母親', '育児休暇', '産休', '母乳育児', '出産費用', '出産手当',
+      
+      // 러시아어
+      'беременность', 'роды', 'беременная', 'роженица', 'новорожденный', 'дородовой', 'послеродовой',
+      'младенец', 'мать', 'декретный отпуск', 'грудное вскармливание', 'родовые деньги',
+      
+      // 베트남어
+      'mang thai', 'sinh con', 'bà bầu', 'sản phụ', 'trẻ sơ sinh', 'sinh đẻ', 'em bé',
+      'mẹ', 'nghỉ thai sản', 'cho con bú', 'trợ cấp sinh con'
+    ],
+
+    '아동청소년': [
+      // 한국어 - 아동/청소년 관련
+      '아동', '어린이', '유아', '소아', '청소년', '자녀', '미성년자', '학생', '초등학생',
+      '중학생', '고등학생', '보육', '어린이집', '유치원', '학교', '방과후', '돌봄',
+      '아동수당', '양육비', '보육료', '급식비', '교육비', '학용품비', '체험활동비',
+      '아동학대', '아동보호', '위기아동', '취약아동', '한부모아동', '조손아동',
+      
+      // 영어
+      'child', 'children', 'kid', 'infant', 'toddler', 'youth', 'minor', 'juvenile', 'student',
+      'elementary', 'middle school', 'high school', 'childcare', 'daycare', 'kindergarten',
+      'after school', 'child allowance', 'child support', 'school meal', 'education fee',
+      'child abuse', 'child protection', 'vulnerable children',
+      
+      // 중국어
+      '儿童', '小孩', '幼儿', '青少年', '未成年', '孩子', '学生', '小学生', '中学生',
+      '托儿所', '幼儿园', '课后', '儿童津贴', '抚养费', '学费', '儿童保护',
+      
+      // 일본어
+      '児童', '子供', '幼児', '青少年', '未成年', '子ども', '学生', '小学生', '中学生',
+      '保育園', '幼稚園', '学童', '児童手当', '養育費', '学費', '児童保護',
+      
+      // 러시아어
+      'ребенок', 'дети', 'младенец', 'подросток', 'несовершеннолетний', 'ученик',
+      'детский сад', 'школа', 'детское пособие', 'алименты', 'защита детей',
+      
+      // 베트남어
+      'trẻ em', 'trẻ con', 'trẻ nhỏ', 'thanh thiếu niên', 'vị thành niên', 'học sinh',
+      'nhà trẻ', 'mẫu giáo', 'trường học', 'trợ cấp trẻ em', 'học phí', 'bảo vệ trẻ em'
+    ],
+
+    '노인고령자': [
+      // 한국어 - 노인/고령자 관련
+      '노인', '고령자', '어르신', '노령', '실버', '경로', '노년', '치매', '요양',
+      '노인장기요양', '요양원', '요양병원', '데이케어', '노인돌봄', '독거노인',
+      '기초연금', '노령연금', '경로우대', '노인일자리', '실버일자리', '노인복지관',
+      '노인의료', '노인건강', '치매예방', '노인우울', '노인학대', '노인보호',
+      
+      // 영어
+      'elderly', 'senior', 'aged', 'old', 'geriatric', 'pensioner', 'retirement',
+      'nursing home', 'care facility', 'day care', 'elder care', 'dementia',
+      'pension', 'senior job', 'elderly welfare', 'elderly health', 'elder abuse',
+      
+      // 중국어
+      '老人', '老年人', '高龄', '长者', '老龄', '养老', '养老院', '老年痴呆',
+      '养老金', '老年工作', '老年福利', '老年健康', '老年保护',
+      
+      // 일본어
+      '高齢者', '老人', '年配', 'シニア', '老年', '介護', '老人ホーム', '認知症',
+      '年金', 'シルバー人材', '高齢者福祉', '高齢者医療', '高齢者保護',
+      
+      // 러시아어
+      'пожилой', 'старший', 'престарелый', 'пенсионер', 'дом престарелых',
+      'деменция', 'пенсия', 'забота о пожилых', 'защита пожилых',
+      
+      // 베트남어
+      'người già', 'người cao tuổi', 'người lớn tuổi', 'người già yếu', 'hưu trí',
+      'viện dưỡng lão', 'sa sút trí tuệ', 'lương hưu', 'chăm sóc người già'
+    ],
+
+    '장애인': [
+      // 한국어 - 장애인 관련
+      '장애인', '장애', '장애자', '시각장애', '청각장애', '지체장애', '뇌병변장애',
+      '발달장애', '정신장애', '신장장애', '심장장애', '호흡기장애', '간장애',
+      '장애인활동지원', '장애인연금', '장애수당', '재활', '보조기구', '휠체어',
+      '점자', '수어', '장애인일자리', '장애인복지관', '특수교육', '통합교육',
+      
+      // 영어
+      'disability', 'disabled', 'handicapped', 'visual impairment', 'hearing impairment',
+      'physical disability', 'intellectual disability', 'mental disability',
+      'disability pension', 'rehabilitation', 'assistive device', 'wheelchair',
+      'braille', 'sign language', 'special education', 'inclusive education',
+      
+      // 중국어
+      '残疾人', '残疾', '视力障碍', '听力障碍', '肢体残疾', '智力残疾', '精神残疾',
+      '残疾人津贴', '康复', '辅助器具', '轮椅', '盲文', '手语', '特殊教育',
+      
+      // 일본어
+      '障害者', '障害', '視覚障害', '聴覚障害', '身体障害', '知的障害', '精神障害',
+      '障害年金', 'リハビリ', '補助具', '車椅子', '点字', '手話', '特別支援教育',
+      
+      // 러시아어
+      'инвалид', 'инвалидность', 'слепой', 'глухой', 'физическая инвалидность',
+      'умственная отсталость', 'пенсия по инвалидности', 'реабилитация',
+      'инвалидная коляска', 'шрифт Брайля', 'язык жестов',
+      
+      // 베트남어
+      'người khuyết tật', 'khuyết tật', 'mù', 'điếc', 'tàn tật', 'khuyết tật trí tuệ',
+      'trợ cấp khuyết tật', 'phục hồi chức năng', 'xe lăn', 'chữ nổi', 'ngôn ngữ ký hiệu'
+    ],
+
+    '주거주택': [
+      // 한국어 - 주거/주택 관련
+      '주거', '주택', '임대', '거주', '매입', '집', '아파트', '빌라', '원룸', '오피스텔',
+      '전세', '월세', '보증금', '임대료', '주거급여', '전월세대출', '주택구입자금',
+      '공공임대', '영구임대', '국민임대', '행복주택', '신혼희망타운', 'LH',
+      '주거취약계층', '쪽방', '고시원', '노숙인', '주거복지', '주택바우처',
+      
+      // 영어
+      'housing', 'home', 'house', 'apartment', 'rental', 'rent', 'residence', 'accommodation',
+      'lease', 'deposit', 'public housing', 'social housing', 'housing allowance',
+      'housing voucher', 'homeless', 'housing welfare', 'affordable housing',
+      
+      // 중국어
+      '住房', '房屋', '公寓', '租赁', '居住', '住宅', '租金', '押金',
+      '公共住房', '住房补贴', '住房券', '无家可归', '住房福利',
+      
+      // 일본어
+      '住居', '住宅', 'アパート', '賃貸', '居住', '家', '家賃', '敷金',
+      '公営住宅', '住宅手当', '住宅券', 'ホームレス', '住宅福祉',
+      
+      // 러시아어
+      'жилье', 'дом', 'квартира', 'аренда', 'жилище', 'арендная плата',
+      'социальное жилье', 'жилищное пособие', 'бездомный', 'жилищное благосостояние',
+      
+      // 베트남어
+      'nhà ở', 'chỗ ở', 'căn hộ', 'thuê nhà', 'cư trú', 'nhà cửa', 'tiền thuê',
+      'nhà ở xã hội', 'trợ cấp nhà ở', 'người vô gia cư', 'phúc lợi nhà ở'
+    ],
+
+    '일자리고용': [
+      // 한국어 - 일자리/고용 관련
+      '일자리', '취업', '고용', '직업', '직장', '경제활동', '구직', '채용', '면접',
+      '실업', '실업급여', '구직급여', '취업성공패키지', '직업훈련', '기술교육',
+      '창업', '자영업', '프리랜서', '아르바이트', '파트타임', '정규직', '비정규직',
+      '최저임금', '임금', '급여', '근로조건', '산업재해', '고용보험', '4대보험',
+      
+      // 영어
+      'job', 'employment', 'work', 'career', 'occupation', 'workplace', 'hiring',
+      'unemployment', 'unemployment benefit', 'job training', 'vocational training',
+      'startup', 'self-employed', 'freelancer', 'part-time', 'full-time',
+      'minimum wage', 'salary', 'employment insurance', 'workplace safety',
+      
+      // 중국어
+      '工作', '就业', '职业', '职场', '雇佣', '招聘', '失业', '失业保险',
+      '职业培训', '创业', '自雇', '兼职', '全职', '最低工资', '工资',
+      
+      // 일본어
+      '仕事', '就職', '雇用', '職業', '職場', '採用', '失業', '失業保険',
+      '職業訓練', '起業', '自営業', 'アルバイト', '正社員', '最低賃金',
+      
+      // 러시아어
+      'работа', 'трудоустройство', 'занятость', 'профессия', 'найм', 'безработица',
+      'пособие по безработице', 'профессиональное обучение', 'предпринимательство',
+      'минимальная зарплата', 'страхование занятости',
+      
+      // 베트남어
+      'việc làm', 'công việc', 'nghề nghiệp', 'tuyển dụng', 'thất nghiệp',
+      'bảo hiểm thất nghiệp', 'đào tạo nghề', 'khởi nghiệp', 'lương tối thiểu'
+    ],
+
+    '건강의료': [
+      // 한국어 - 건강/의료 관련
+      '의료', '건강', '치료', '병원', '보건', '질병', '진료', '검진', '예방접종',
+      '건강보험', '의료급여', '본인부담금', '의료비', '약값', '처방전',
+      '정신건강', '우울증', '스트레스', '상담', '심리치료', '정신과',
+      '만성질환', '당뇨', '고혈압', '암', '희귀질환', '난치병', '재활치료',
+      
+      // 영어
+      'medical', 'health', 'treatment', 'hospital', 'healthcare', 'disease', 'clinic',
+      'health insurance', 'medical aid', 'medical expenses', 'prescription',
+      'mental health', 'depression', 'stress', 'counseling', 'psychotherapy',
+      'chronic disease', 'diabetes', 'hypertension', 'cancer', 'rare disease',
+      
+      // 중국어
+      '医疗', '健康', '治疗', '医院', '保健', '疾病', '诊所', '医疗保险',
+      '医疗费', '处方', '心理健康', '抑郁症', '慢性病', '糖尿病', '癌症',
+      
+      // 일본어
+      '医療', '健康', '治療', '病院', '保健', '疾病', '診療', '健康保険',
+      '医療費', '処方箋', 'メンタルヘルス', 'うつ病', '慢性疾患', '糖尿病',
+      
+      // 러시아어
+      'медицина', 'здоровье', 'лечение', 'больница', 'болезнь', 'клиника',
+      'медицинская страховка', 'медицинские расходы', 'рецепт', 'психическое здоровье',
+      'депрессия', 'хроническое заболевание', 'диабет', 'рак',
+      
+      // 베트남어
+      'y tế', 'sức khỏe', 'điều trị', 'bệnh viện', 'bệnh tật', 'phòng khám',
+      'bảo hiểm y tế', 'chi phí y tế', 'đơn thuốc', 'sức khỏe tâm thần',
+      'trầm cảm', 'bệnh mãn tính', 'tiểu đường', 'ung thư'
+    ],
+
+    '교육학습': [
+      // 한국어 - 교육/학습 관련
+      '교육', '학습', '학업', '교육비', '학비', '등록금', '장학금', '학자금대출',
+      '방과후학교', '사교육', '학원', '과외', '온라인교육', '원격교육',
+      '평생교육', '직업교육', '성인교육', '문해교육', '다문화교육',
+      '특수교육', '통합교육', '영재교육', '대안교육', '홈스쿨링',
+      
+      // 영어
+      'education', 'learning', 'study', 'school', 'tuition', 'scholarship',
+      'student loan', 'after school', 'private education', 'online education',
+      'lifelong learning', 'vocational education', 'adult education',
+      'special education', 'inclusive education', 'gifted education',
+      
+      // 중국어
+      '教育', '学习', '学业', '学费', '奖学金', '学生贷款', '课外教育',
+      '在线教育', '终身教育', '职业教育', '成人教育', '特殊教育',
+      
+      // 일본어
+      '教育', '学習', '学業', '学費', '奨学金', '学生ローン', '課外教育',
+      'オンライン教育', '生涯教育', '職業教育', '成人教育', '特別支援教育',
+      
+      // 러시아어
+      'образование', 'обучение', 'учеба', 'школа', 'стипендия', 'студенческий кредит',
+      'онлайн образование', 'непрерывное образование', 'профессиональное образование',
+      
+      // 베트남어
+      'giáo dục', 'học tập', 'học phí', 'học bổng', 'vay học sinh',
+      'giáo dục trực tuyến', 'giáo dục suốt đời', 'giáo dục nghề nghiệp'
+    ],
+
+    '에너지': [
+      // 한국어 - 에너지 관련
+      '에너지', '전기', '가스', '난방', '광열비', '전기요금', '가스요금', '난방비',
+      '에너지바우처', '에너지복지', '에너지효율', '절약', '단전', '단가스',
+      
+      // 영어
+      'energy', 'electricity', 'gas', 'heating', 'utility', 'electric bill', 'gas bill',
+      'energy voucher', 'energy welfare', 'energy efficiency', 'saving',
+      
+      // 중국어
+      '能源', '电力', '煤气', '供暖', '公用事业', '电费', '煤气费',
+      '能源券', '能源福利', '节能',
+      
+      // 일본어
+      'エネルギー', '電気', 'ガス', '暖房', '光熱費', '電気代', 'ガス代',
+      'エネルギー券', 'エネルギー福祉', '省エネ',
+      
+      // 러시아어
+      'энергия', 'электричество', 'газ', 'отопление', 'коммунальные услуги',
+      'счет за электричество', 'энергетический ваучер',
+      
+      // 베트남어
+      'năng lượng', 'điện', 'gas', 'sưởi ấm', 'tiện ích', 'hóa đơn điện',
+      'phiếu năng lượng', 'phúc lợi năng lượng'
+    ],
+
+    '가족': [
+      // 한국어 - 가족 관련
+      '한부모', '조손', '다문화', '탈북', '가족', '가정', '세대', '세대주',
+      '가족돌봄', '가족상담', '가족치료', '가정폭력', '가정보호',
+      
+      // 영어
+      'family', 'single parent', 'multicultural', 'refugee', 'household',
+      'family care', 'family counseling', 'family therapy', 'domestic violence',
+      
+      // 중국어
+      '家庭', '单亲', '多元文化', '难民', '家族', '家庭护理', '家庭咨询',
+      
+      // 일본어
+      '家族', 'ひとり親', '多文化', '難民', '世帯', '家族ケア', '家族相談',
+      
+      // 러시아어
+      'семья', 'одинокий родитель', 'беженец', 'домохозяйство',
+      'семейная забота', 'семейное консультирование',
+      
+      // 베트남어
+      'gia đình', 'cha mẹ đơn thân', 'đa văn hóa', 'tị nạn',
+      'chăm sóc gia đình', 'tư vấn gia đình'
+    ]
+  };
+
+  constructor() {
+    this.client = new OpenAI({
+      apiKey: 'ollama', // Ollama는 API 키가 필요없지만 필수 필드라서 더미값 사용
+      baseURL: 'http://localhost:11434/v1' // Ollama 기본 포트
+    });
+  }
+
+  async processQuestion(question: string) {
+    try {
+      // 0단계: 실시간 키워드 추출
+      const availableKeywords = await this.extractKeywordsFromDB();
+      
+      // 1단계: LLM이 키워드 그룹 선택
+      const selectedGroups = await this.selectKeywordGroups(question, availableKeywords);
+      console.log('🎯 LLM 선택 키워드 그룹:', selectedGroups);
+
+      // 2단계: 선택된 그룹의 모든 키워드로 검색
+      const expandedKeywords = this.expandKeywordGroups(selectedGroups);
+      console.log('🔍 확장된 키워드:', expandedKeywords);
+      
+      // 3단계: 확장된 키워드로 SQL 생성
+      const sql = await this.generateSQLWithKeywords(question, expandedKeywords);
+      console.log('Generated SQL:', sql);
+
+      // 4단계: SQLite에서 SQL 실행
+      const queryResult = await this.executeSQL(sql);
+      
+      // 5단계: 결과를 자연어로 변환
+      const naturalResponse = await this.generateNaturalResponse(question, queryResult);
+
+      return {
+        response: naturalResponse,
+        rowCount: queryResult.rowCount
+      };
+
+    } catch (error) {
+      throw new Error(`복지 정보 처리 중 오류: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  // 실시간으로 DB에서 키워드 추출
+  private async extractKeywordsFromDB(): Promise<string[]> {
+    try {
+      const { DatabaseService } = await import('../database/DatabaseService');
+      
+      // DB에서 모든 복지명과 내용에서 키워드 추출
+      const programs = await DatabaseService.executeQuery(`
+        SELECT DISTINCT program_name, program_content 
+        FROM welfare_programs 
+        LIMIT 100
+      `);
+      
+      const keywords = new Set<string>();
+      
+      // 각 프로그램에서 키워드 추출
+      programs.forEach(program => {
+        const text = `${program.program_name} ${program.program_content}`;
+        
+        // 키워드 그룹의 모든 키워드가 실제 DB에 있는지 확인
+        Object.values(this.keywordGroups).flat().forEach(keyword => {
+          if (text.includes(keyword)) {
+            keywords.add(keyword);
+          }
+        });
+      });
+      
+      const availableKeywords = Array.from(keywords);
+      console.log('📋 실시간 추출된 키워드:', availableKeywords.length + '개');
+      
+      return availableKeywords;
+      
+    } catch (error) {
+      console.error('키워드 추출 실패:', error);
+      // 실패 시 기본 키워드 그룹 사용
+      return Object.values(this.keywordGroups).flat();
+    }
+  }
+
+  // LLM이 키워드 그룹 선택 (세세한 키워드 대신 큰 카테고리)
+  private async selectKeywordGroups(question: string, availableKeywords: string[]): Promise<string[]> {
+    const groupNames = Object.keys(this.keywordGroups);
+    
+    const systemPrompt = `당신은 복지 키워드 그룹 선택 전문가입니다.
+사용자 질문을 분석하고, 아래 키워드 그룹에서 관련된 그룹들을 선택하세요.
+
+🎯 사용 가능한 키워드 그룹:
+${groupNames.map(group => `${group}: ${this.keywordGroups[group].slice(0, 10).join(', ')}...`).join('\n')}
+
+📋 규칙:
+1. 사용자 질문과 관련된 그룹만 선택
+2. 여러 그룹 선택 가능 (쉼표로 구분)
+3. 그룹명만 반환 (설명 없이)
+
+💡 예시:
+질문: "pregnant women support"
+선택: 임신출산
+
+질문: "아동 관련 복지 제도"
+선택: 아동청소년
+
+질문: "elderly housing assistance"  
+선택: 노인고령자, 주거주택
+
+질문: "job training for disabled"
+선택: 장애인, 일자리고용
+
+선택된 그룹명만 반환하세요:`;
+
+    const response = await this.client.chat.completions.create({
+      model: 'mistral:latest',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: question }
+      ],
+      temperature: 0.1,
+      max_tokens: 100
+    });
+
+    const selectedText = response.choices[0]?.message?.content?.trim() || '';
+    
+    // 쉼표로 분리하고 유효한 그룹명만 필터링
+    const groups = selectedText
+      .split(',')
+      .map(g => g.trim())
+      .filter(g => groupNames.includes(g));
+
+    return groups.length > 0 ? groups : ['임신출산']; // 기본값
+  }
+
+  // 선택된 그룹의 모든 키워드 확장
+  private expandKeywordGroups(selectedGroups: string[]): string[] {
+    const expandedKeywords: string[] = [];
+    
+    selectedGroups.forEach(group => {
+      if (this.keywordGroups[group]) {
+        expandedKeywords.push(...this.keywordGroups[group]);
+      }
+    });
+    
+    return [...new Set(expandedKeywords)]; // 중복 제거
+  }
+
+  // 확장된 키워드로 SQL 생성
+  private async generateSQLWithKeywords(question: string, keywords: string[]): Promise<string> {
+    const keywordHint = keywords.length > 0 
+      ? `\n\n🔍 검색에 사용할 핵심 키워드: ${keywords.slice(0, 20).join(', ')}...\n이 키워드들을 LIKE 검색에 활용하세요.`
+      : '';
+    
+    const systemPrompt = `당신은 복지 데이터베이스 전문가입니다. 사용자의 자연어 질문을 SQLite SQL 쿼리로 변환해주세요.
+
+데이터베이스 스키마:
+- 테이블명: welfare_programs
+- 컬럼:
+  * program_name (복지명) - TEXT
+  * program_content (복지내용) - TEXT  
+  * responsible_dept (담당부처) - TEXT
+  * support_cycle (지원주기) - TEXT
+  * provision_type (제공유형) - TEXT
+  * contact_info (문의처) - TEXT
+
+규칙:
+1. SELECT 문만 사용
+2. LIKE 검색 시 UPPER() 함수 사용
+3. 최대 20개 결과로 제한 (LIMIT 20)
+4. 여러 키워드는 OR로 연결
+5. program_name과 program_content 모두 검색
+
+${keywordHint}
+
+SQL만 반환하세요:`;
+
+    const response = await this.client.chat.completions.create({
+      model: 'mistral:latest',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: question }
+      ],
+      temperature: 0.1,
+      max_tokens: 500
+    });
+
+    const rawSQL = response.choices[0]?.message?.content?.trim();
+    if (!rawSQL) {
+      throw new Error('SQL 생성에 실패했습니다.');
+    }
+
+    // SQL 정리 (마크다운 코드 블록 제거)
+    const sql = this.cleanSQL(rawSQL);
+    
+    return sql;
+  }
+
+  private async executeSQL(sql: string): Promise<{ data: any[], rowCount: number }> {
+    console.log('SQL 실행:', sql);
+    
+    try {
+      const { DatabaseService } = await import('../database/DatabaseService');
+      const result = await DatabaseService.executeQuery(sql);
+      
+      return {
+        data: result,
+        rowCount: result.length
+      };
+    } catch (error) {
+      console.error('데이터베이스 오류:', error);
+      return {
+        data: [],
+        rowCount: 0
+      };
+    }
+  }
+
+  private async generateNaturalResponse(question: string, queryResult: { data: any[], rowCount: number }): Promise<string> {
+    const systemPrompt = `당신은 친절한 복지 상담사입니다. 사용자의 질문에 대한 데이터베이스 조회 결과를 바탕으로 자연스럽고 도움이 되는 답변을 작성해주세요.
+
+답변 규칙:
+1. 조회 결과가 없으면 "죄송합니다. 해당 조건에 맞는 복지 제도를 찾을 수 없습니다."라고 답변합니다.
+2. 조회 결과가 있으면, 각 복지 제도의 주요 정보를 요약하여 친절하게 설명합니다.
+3. 복지명, 복지내용, 담당부처, 지원주기, 제공유형, 문의처 정보를 활용하여 답변을 구성합니다.
+4. 불필요한 서론 없이 바로 답변을 시작합니다.
+5. 존댓말을 사용합니다.
+
+데이터 형식:
+- program_name: 복지 제도명
+- program_content: 제도 내용
+- responsible_dept: 담당 부처
+- support_cycle: 지원 주기  
+- provision_type: 제공 유형
+- contact_info: 문의처`;
+
+    const dataText = queryResult.rowCount > 0 
+      ? JSON.stringify(queryResult.data, null, 2)
+      : '검색 결과가 없습니다.';
+
+    const response = await this.client.chat.completions.create({
+      model: 'mistral:latest', // 로컬 Mistral 7B 모델
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: `질문: ${question}\n\n조회 결과:\n${dataText}` }
+      ],
+      temperature: 0.7,
+      max_tokens: 1000
+    });
+
+    return response.choices[0]?.message?.content?.trim() || '답변 생성에 실패했습니다.';
+  }
+
+  // SQL 정리 (마크다운 코드 블록 및 불필요한 문자 제거)
+  private cleanSQL(rawSQL: string): string {
+    let cleanedSQL = rawSQL
+      .replace(/```sql/gi, '') // SQL 코드 블록 시작 제거
+      .replace(/```/g, '')      // SQL 코드 블록 끝 제거
+      .replace(/\n/g, ' ')      // 줄바꿈을 공백으로
+      .replace(/\s+/g, ' ')     // 여러 공백을 하나로
+      .trim();
+    
+    // SELECT로 시작하지 않으면 SELECT 부분 찾기
+    if (!cleanedSQL.toUpperCase().startsWith('SELECT')) {
+      const selectMatch = cleanedSQL.match(/SELECT[\s\S]*?(?:;|$)/i);
+      if (selectMatch) {
+        cleanedSQL = selectMatch[0];
+      }
+    }
+    
+    // 세미콜론 제거
+    cleanedSQL = cleanedSQL.replace(/;\s*$/, '');
+    
+    console.log('정리된 SQL:', cleanedSQL.substring(0, 200) + '...');
+    return cleanedSQL;
+  }
+}
